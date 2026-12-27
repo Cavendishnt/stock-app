@@ -810,6 +810,35 @@ async function fetchKlineDeep(code) {
   }
   throw lastErr || new Error('网络错误');
 }
+function shiftYmd(ymd, deltaDays) {
+  const dt = new Date(ymd + 'T00:00:00Z'); if (isNaN(dt)) return '';
+  dt.setUTCDate(dt.getUTCDate() + deltaDays);
+  return dt.toISOString().slice(0, 10);
+}
+// 模板回看：按模板日前后拉取历史K线（支持 2011/2015 等较早日期，供内置经典模板回看）
+async function fetchKlineRange(code, focusDate, afterDays) {
+  const key = 'range|' + code + '|' + focusDate + '|' + (afterDays || 0);
+  if (deepKlineCache.has(key)) return deepKlineCache.get(key);
+  const sym = (code.startsWith('6') ? 'sh' : 'sz') + code;
+  const start = shiftYmd(focusDate, -420);
+  const end = shiftYmd(focusDate, Math.max(20, ((+afterDays || 0) + 12) * 2));
+  let lastErr = null;
+  for (let attempt = 0; attempt < 6; attempt++) {
+    const host = KLINE_HOSTS[(kHostIdx + attempt) % KLINE_HOSTS.length];
+    try {
+      const res = await fetchWithTimeout(`${host}?param=${sym},day,${start},${end},400,qfq`, 9000, { cache: 'no-store' });
+      const text = await res.text();
+      if (!text.trimStart().startsWith('{')) throw new Error('接口被限流');
+      const d = JSON.parse(text);
+      const ks = d?.data?.[sym]?.qfqday;
+      if (!ks || !ks.length) throw new Error('无K线数据');
+      const bars = ks.map(k => ({ date: k[0], open: +k[1], close: +k[2], high: +k[3], low: +k[4], vol: +(k[5] || 0) }));
+      deepKlineCache.set(key, bars);
+      return bars;
+    } catch (e) { lastErr = e; }
+  }
+  throw lastErr || new Error('网络错误');
+}
 
 function toWeeklyBars(bars) {
   const out = []; let cur = null;
@@ -967,8 +996,13 @@ function initKline(code, focusDate, trim, afterDays, markLabel) {
     let useBars = bars;
     if (kState.trim && kState.focusDate) {
       const beforeN = useBars.filter(b => b.date <= kState.focusDate).length;
-      if (beforeN < 130) {  // 黄线(知行多空线)需要114根日K，留余量；不足则在线拉800根
-        try { const deep = await fetchKlineDeep(code); if (deep && deep.length) useBars = deep; } catch (e) { /* 用已有K线 */ }
+      if (beforeN < 130) {  // 黄线(知行多空线)需要114根日K，留余量；不足则按模板日在线拉历史区间
+        try {
+          let deep = null;
+          try { deep = await fetchKlineRange(code, kState.focusDate, kState.afterDays); } catch (e) { /* 退回800根 */ }
+          if (!deep || !deep.some(b => b.date <= kState.focusDate)) deep = await fetchKlineDeep(code);
+          if (deep && deep.length) useBars = deep;
+        } catch (e) { /* 用已有K线 */ }
         if (!kState || kState.code !== code) return;
       }
       let cutIdx = -1;
@@ -1897,49 +1931,22 @@ function tplRowHtml(o) {
       : '<span class="tpl-arrow">›</span>'}
   </div>`;
 }
-function needleRowHtml(t) {
-  return `<div class="tpl-row tpl-img-row" onclick="openNeedleTemplate('${esc(t.id)}')">
-    <img class="tpl-thumb" loading="lazy" src="${esc(t.img)}" alt="${esc(t.name || '单针完美图')}">
-    <div class="tpl-row-main">
-      <div class="tpl-row-title"><span class="tag r">${esc(t.type || '单针')}</span>${esc(t.name || '')}</div>
-      <div class="tpl-row-meta">${t.code ? esc(t.code) + ' · ' : ''}${t.date ? esc(t.date) + ' · ' : ''}${esc(t.meta || '')}</div>
-    </div>
-    <span class="tpl-arrow">›</span>
-  </div>`;
-}
-function openNeedleTemplate(id) {
-  const t = [...(window.NEEDLE_TEMPLATES || []), ...(window.BUILTIN_TEMPLATES || [])].find(x => x.id === id && x.img); if (!t) return;
-  closeImgLb();
-  const lb = document.createElement('div');
-  lb.id = 'img-lb'; lb.className = 'img-lb';
-  lb.innerHTML = `<div class="img-lb-inner" role="dialog" aria-modal="true">
-    <div class="img-lb-hdr"><b>${esc(t.type || '单针')} · ${esc(t.name || '')}${t.date ? ' · ' + esc(t.date) : ''}</b><button type="button" class="btn btn-ghost btn-sm" onclick="closeImgLb()">关闭 ✕</button></div>
-    <div class="img-lb-body"><img src="${esc(t.img)}" alt="${esc(t.name || '单针完美图')}">${t.note ? `<div class="img-lb-desc">${esc(t.note)}</div>` : ''}</div>
-  </div>`;
-  lb.addEventListener('click', e => { if (e.target === lb) closeImgLb(); });
-  document.body.appendChild(lb);
-}
-function closeImgLb() { const lb = document.getElementById('img-lb'); if (lb) lb.remove(); }
 function renderTemplate() {
   const box = $('template-content'), seg = $('tpl-seg'); if (!box) return;
   const bi = window.BUILTIN_TEMPLATES || [];
-  const nt = window.NEEDLE_TEMPLATES || [];
   const bneg = window.BUILTIN_NEG_MEMORY || [];
-  const counts = { all: bi.length + nt.length + posTemplates.length + bneg.length + negMemory.length, builtin: bi.length + nt.length, pos: posTemplates.length, neg: bneg.length + negMemory.length };
+  const counts = { all: bi.length + posTemplates.length + bneg.length + negMemory.length, builtin: bi.length, pos: posTemplates.length, neg: bneg.length + negMemory.length };
   if (seg) seg.innerHTML = [['all', '全部'], ['builtin', '内置经典'], ['pos', '我的经典'], ['neg', '踩坑/走坏']].map(([k, t]) =>
     `<button class="btn btn-sm ${tplTab === k ? 'btn-primary' : 'btn-ghost'}" onclick="setTplTab('${k}')">${t} ${counts[k]}</button>`).join('');
   const badge = $('tpl-badge'); if (badge) { badge.style.display = ''; badge.textContent = `共 ${counts.all} 个`; }
-  const rowNeedle = nt.map(needleRowHtml);
-  const biImg = bi.filter(t => t.img);
-  const biClassic = bi.filter(t => !t.img);
-  const rowBuiltin = biImg.map(needleRowHtml).concat(rowNeedle, biClassic.map(t => tplRowHtml({ kind: 'builtin', id: t.id, type: t.type, name: t.name, code: t.code, sname: t.sname, date: t.date, meta: t.meta })));
+  const rowBuiltin = bi.map(t => tplRowHtml({ kind: 'builtin', id: t.id, type: t.type, name: t.name, code: t.code, sname: t.sname, date: t.date, meta: t.meta }));
   const rowPos = posTemplates.map(t => tplRowHtml({ kind: 'pos', id: t.id, type: t.type || '经典', name: t.name, code: t.code, sname: t.sname, date: t.date, meta: '我的经典/走好图形', del: true }));
   const rowNeg = bneg.map(m => tplRowHtml({ kind: 'bneg', id: m.id, type: '踩坑', name: m.name, code: m.code, sname: m.sname, date: m.date, meta: m.meta || '内置踩坑图形 · 相似形态打分打低' }))
     .concat(negMemory.map(m => tplRowHtml({ kind: 'neg', id: m.id, type: '踩坑', name: m.sname, code: m.code, sname: m.sname, date: m.date, meta: '走坏图形 · 相似形态打分打低', del: true })));
-  const sec = (icon, title, arr, empty, sub) => `<div class="tpl-head">${icon} ${title} <span>${arr.length} 个 · ${sub || '点击查看当时K线与量价'}</span></div>` +
+  const sec = (icon, title, arr, empty) => `<div class="tpl-head">${icon} ${title} <span>${arr.length} 个 · 点击查看当时K线与量价</span></div>` +
     (arr.length ? arr.join('') : `<div class="tpl-empty">${empty}</div>`);
   let html = '';
-  if (tplTab === 'all' || tplTab === 'builtin') html += sec('📌', '内置经典模板', rowBuiltin, '暂无内置模板', `单针下20完美图 ${biImg.length + nt.length} + 经典形态 ${biClassic.length} · 点击查看`);
+  if (tplTab === 'all' || tplTab === 'builtin') html += sec('📌', '内置经典模板', rowBuiltin, '暂无内置模板');
   if (tplTab === 'all' || tplTab === 'pos') html += sec('⭐', '我的经典 / 走好图形', rowPos, '在个股详情页 K 线处点「⭐ 存为经典模板」保存，会出现在这里。');
   if (tplTab === 'all' || tplTab === 'neg') html += sec('📉', '踩坑 / 走坏图形', rowNeg, '在个股详情页 K 线处点「📉 记为踩坑」保存，会出现在这里。');
   box.innerHTML = html || `<div class="tpl-empty">暂无模板</div>`;
