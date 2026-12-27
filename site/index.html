@@ -47,6 +47,15 @@ html,body{height:100%;background:var(--bg);color:var(--text);font-family:-apple-
 .tpl-code{color:var(--muted);font-weight:400;font-size:12px;margin-left:4px}
 .tpl-row-meta{font-size:11px;color:var(--muted);line-height:1.55;margin-top:2px}
 .tpl-arrow{color:var(--muted);font-size:20px;line-height:1;padding:0 2px;flex-shrink:0}
+.tpl-img-row{align-items:flex-start}
+.tpl-thumb{width:72px;height:72px;object-fit:cover;border-radius:8px;border:1px solid var(--border);background:#0d1117;flex-shrink:0}
+.img-lb{position:fixed;inset:0;z-index:300;background:rgba(0,0,0,.82);display:flex;align-items:center;justify-content:center;padding:12px}
+.img-lb-inner{background:var(--bg2);border:1px solid var(--border);border-radius:12px;width:min(960px,100%);max-height:94vh;display:flex;flex-direction:column;overflow:hidden}
+.img-lb-hdr{display:flex;align-items:center;gap:8px;padding:8px 10px;border-bottom:1px solid var(--border);font-size:13px;flex-shrink:0}
+.img-lb-hdr b{flex:1;min-width:0;line-height:1.45}
+.img-lb-body{overflow:auto;padding:8px;background:#0d1117}
+.img-lb-body img{display:block;max-width:100%;height:auto;margin:0 auto;border-radius:6px}
+.img-lb-desc{margin-top:8px;padding:8px 10px;border-radius:8px;background:var(--bg2);font-size:12px;line-height:1.65;color:var(--text)}
 .tpl-del{padding:3px 9px!important;font-size:11px!important;flex-shrink:0}
 .tpl-empty{margin:0 12px 8px;padding:14px 12px;border:1px dashed var(--border);border-radius:10px;color:var(--muted);font-size:12px;line-height:1.6;text-align:center}
 .tpl-banner{margin:0 0 10px;padding:8px 10px;border-radius:10px;background:rgba(79,156,249,.12);border:1px solid rgba(79,156,249,.45);color:#93c5fd;font-size:12px;font-weight:600;line-height:1.55}
@@ -553,6 +562,7 @@ const STRAT_DATA={
       {h:'适用场景与前提条件（v58 补充）',table:[['条件','说明'],['趋势要求','个股处于上升通道（如均线多头排列）；<b>禁止在下跌趋势中使用</b>（如股价低于BBI线或均线空头排列）'],['量价形态','深V形态：分时图或日线出现快速下杀后拉回，形成长下影线（单针探底）；缩量下跌：洗盘时成交量需明显萎缩（如缩量至前一日50%以下）'],['指标信号','散户线（白线）≤20：代表散户情绪恐慌，抛售殆尽；机构线（红线）≥80：代表主力资金未撤离，甚至暗中吸筹'],['严格单V（v51）','长期线≥70 且 短期线≤30 → +5（原公式）'],['散户线评分','≤20满分，20-30部分分，>30大扣分'],['机构线评分','≥80满分，<60一票否决']]},
       {h:'操作纪律（v58 补充）',table:[['项目','内容'],['超短线持有','买入后持有1个交易日；若未脱离成本线，次日开盘即离场；若盈利3%以上，可放飞一半或继续持有（参考BBI线）'],['择机入场','优先选择N型结构、连续上升趋势的标的，避开单边下跌或横盘震荡股；高开1%以上不追，低开或平开可介入'],['止损','入场价的2%-3%'],['盈亏比思维','胜率约37%，但盈亏比达3:1——单次盈利多为4%-6%，亏损控制在2%以内，长期坚持可稳定盈利'],['信号强度','单针下20>单针下30']]},
       {h:'经典案例',p:'以“发仔”为例：其在14.8-17.8元区间震荡时，机构资金线（红线）始终在80以上，散户资金线（白线）多次下探20以下形成深V，每次回调后均出现1%-3%的短期反弹，适合补票介入。'},
+      {h:'单针完美图（模板页 v59）',p:'已把文档中的 6 张单针完美图收录到底部「模板」页 →「单针完美」标签：标准深V·发仔（2025.5.12）、双V（W）·JY（2011.1.19）、多叉戟·中国中铁（2015.4.13）、标准深V买入、双V（W）买点、z哥会追的点。点击卡片可查看原图和要点说明。'},
       {h:'原公式对照（单针下30，v51）',p:'原公式：长期线≥70 且 短期线≤30 为严格单V；连续2日收盘跌破黄线（大哥线）不要。应用已吸收：连续2日破黄线 → 一票否决；严格单V +5；短期/长期线按知行洗盘取 N1=3、N2=21 日（文档中的 N1/N2 可自行替换）。原公式未要求均线/缩量，应用仍保留回测加分与下跌趋势/机构线<60否决。源码见本页顶部公式卡片。'},
       {h:'一票否决',p:'① 下跌趋势（股价低于BBI或均线空头）② 机构线<60 ③ 放量下跌（非洗盘）④ 连续2日收盘跌破黄线（大哥线，v51）'},
     ]},
@@ -1067,7 +1077,7 @@ renderStrat('b1');
 </div>
 <script>
 (function () {
-  var V = '58';
+  var V = '59';
   var errBox = document.getElementById('boot-err'), errMsg = document.getElementById('boot-err-msg');
   function bootFail(msg) { errMsg.textContent = msg; errBox.style.display = 'block'; }
   // 静态脚本加载器：网络抖动/缓存坏响应时自动换 URL 重试，全部失败才显示错误页
