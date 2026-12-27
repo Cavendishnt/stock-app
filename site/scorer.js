@@ -701,28 +701,79 @@ function scoreStock(dk, wk, meta){
   let needleS=0, needleR=[], needleVetoed=false;
   // 原公式：连续2天跌破大哥线（黄线）不要了
   if(underYellow2(n-1)){needleVetoed=true; needleS=-100; needleR.push({t:'连续2日收盘跌破黄线（大哥线，原公式排除）(一票否决)',v:-100});}
-  // Trend (25pt)
-  if(ma5&&ma10&&ma20&&ma5>ma10&&ma10>ma20){needleS+=25;needleR.push({t:'上升趋势(均线多头)',v:+25});}
-  else if(ma5&&ma10&&ma5<ma10){needleVetoed=true; needleS=-100; needleR.push({t:'下跌趋势(一票否决)',v:-100});}
-  // 散户线 (25pt)
-  if(shortV<=20){needleS+=25;needleR.push({t:'散户线≤20('+shortV.toFixed(1)+')',v:+25});}
-  else if(shortV<=30){needleS+=15;needleR.push({t:'散户线20-30('+shortV.toFixed(1)+')',v:+15});}
-  else{needleS-=20;needleR.push({t:'散户线>30('+shortV.toFixed(1)+')',v:-20});}
-  // 机构线 (25pt)
-  if(longV>=80){needleS+=25;needleR.push({t:'机构线≥80('+longV.toFixed(1)+')',v:+25});}
-  else if(longV>=70){needleS+=10;needleR.push({t:'机构线70-80('+longV.toFixed(1)+')',v:+10});}
+  // Trend (15pt) + BBI 过滤（v60）
+  if(ma5&&ma10&&ma20&&ma5>ma10&&ma10>ma20){needleS+=15;needleR.push({t:'上升通道（均线多头排列）',v:+15});}
+  else if(ma5&&ma10&&ma5<ma10){needleVetoed=true; needleS=-100; needleR.push({t:'下跌趋势（均线空头排列）(一票否决)',v:-100});}
+  const bbiVals=[sma(closes,3)[n-1],sma(closes,6)[n-1],sma(closes,12)[n-1],sma(closes,24)[n-1]];
+  const bbi=bbiVals.every(x=>x!=null)?bbiVals.reduce((a,b)=>a+b,0)/4:null;
+  if(bbi!=null){
+    if(lc>=bbi){needleS+=5;needleR.push({t:'股价在BBI线上方('+lc.toFixed(2)+'≥'+bbi.toFixed(2)+')',v:+5});}
+    else if(lc<bbi*0.99){needleS-=8;needleR.push({t:'股价低于BBI线('+lc.toFixed(2)+'<'+bbi.toFixed(2)+'，趋势偏弱)',v:-8});}
+    else{needleR.push({t:'股价在BBI线附近('+lc.toFixed(2)+'，BBI '+bbi.toFixed(2)+'，不加不减)',v:0});}
+  }
+  // 机构线（长线，25pt）：完美图要求长线在 100 附近
+  if(longV>=95){needleS+=20;needleR.push({t:'机构线接近100('+longV.toFixed(1)+'，主力未撤离)',v:+20});}
+  else if(longV>=80){needleS+=14;needleR.push({t:'机构线≥80('+longV.toFixed(1)+')',v:+14});}
+  else if(longV>=70){needleS+=6;needleR.push({t:'机构线70-80('+longV.toFixed(1)+')',v:+6});}
   else if(longV<60){needleVetoed=true; needleS=-100; needleR.push({t:'机构线<60(一票否决)',v:-100});}
-  else{needleS-=15;needleR.push({t:'机构线60-70('+longV.toFixed(1)+')',v:-15});}
+  else{needleS-=12;needleR.push({t:'机构线60-70('+longV.toFixed(1)+')',v:-12});}
+  // 短线洗盘形态识别（近25日散户线≤20 的独立下探次数；回升到≥70才算一次完整下探）
+  const sw=wash.short;
+  const epStart=Math.max(0,n-25);
+  const dipEpisodes=[];
+  let inDip=false, curEp=null;
+  for(let i=epStart;i<=n-1;i++){
+    const sv=sw[i];
+    if(sv<=20){
+      if(!inDip){curEp={start:i,end:i,min:sv};dipEpisodes.push(curEp);inDip=true;}
+      else{curEp.end=i;curEp.min=Math.min(curEp.min,sv);}
+    } else if(inDip && sv>=70){ inDip=false; }
+  }
+  const lastEp=dipEpisodes[dipEpisodes.length-1];
+  const sinceDip=lastEp?(n-1-lastEp.end):999;
+  const dipToday=shortV<=20;
+  const recoveredToday=shortV>=80 && sinceDip>=1 && sinceDip<=6;
+  // 散户线（短线，12pt）
+  if(dipToday){needleS+=12;needleR.push({t:'散户线≤20今日下探('+shortV.toFixed(1)+')',v:+12});}
+  else if(shortV<=30){needleS+=8;needleR.push({t:'散户线20-30('+shortV.toFixed(1)+')',v:+8});}
+  else if(recoveredToday){needleS+=12;needleR.push({t:'深V回升：短线从≤20回到≥80('+shortV.toFixed(1)+'，'+sinceDip+'日前下探)',v:+12});}
+  else if(shortV>=80 && sinceDip<=8 && lastEp && lastEp.min<=30){needleS+=6;needleR.push({t:'短线回升高位('+shortV.toFixed(1)+'，近期曾下探'+lastEp.min.toFixed(1)+')',v:+6});}
+  else{needleS-=15;needleR.push({t:'散户线>30且无近期深V回升('+shortV.toFixed(1)+')',v:-15});}
+  // 完美图形态（v60）：标准深V / 双V(W) / 多叉戟 / z哥二回踩
+  const longOK=longV>=80, longHigh=longV>=90;
+  const chg10=n>=11?Math.abs(lc/closes[n-11]-1)*100:null;
+  const priceStable=chg10!=null && chg10<=8;
+  const patternState=dipToday||recoveredToday;
+  const trident=patternState && dipEpisodes.length>=3 && longOK;
+  const doubleV=patternState && dipEpisodes.length>=2 && longOK;
+  const standardDeepV=recoveredToday && dipEpisodes.length>=1 && longHigh && priceStable;
+  if(trident){
+    needleS+=30;needleR.push({t:'多叉戟完美图（近25日'+dipEpisodes.length+'次下探≤20 + 机构线≥80'+(priceStable?' + 股价变化≤8%':'')+'）',v:+30});
+  }else if(doubleV){
+    needleS+=22;needleR.push({t:'双V（W）完美图（近25日'+dipEpisodes.length+'次下探≤20 + 机构线≥80'+(priceStable?' + 股价变化≤8%':'')+'）',v:+22});
+  }else if(standardDeepV){
+    needleS+=15;needleR.push({t:'标准深V完美图（短线从≤20回到≥80 + 长线≥90 + 10日股价变化'+chg10.toFixed(1)+'%≤8%）',v:+15});
+  }else if(recoveredToday && longOK){
+    needleS+=8;needleR.push({t:'深V回升（短线从低位回升，机构线≥80）',v:+8});
+  }
+  if(priceStable && patternState){needleS+=5;needleR.push({t:'洗盘股价变化不大（10日涨跌'+chg10.toFixed(1)+'%≤8%）',v:+5});}
   // 原公式「严格单V」：长期≥70 且 短期≤30（本应用阈值 3/21 日）
   if(longV>=70&&shortV<=30){needleS+=5;needleR.push({t:'严格单V成立（长期≥70且短期≤30，原公式）',v:+5});}
-  // Vol shrink (15pt)
-  if(volRatio<0.5){needleS+=15;needleR.push({t:'明显缩量下跌',v:+15});}
-  else if(volRatio<0.8){needleS+=8;needleR.push({t:'温和缩量',v:+8});}
+  // 次日进「稳一手」：回升日收盘＞前一日
+  if(recoveredToday && lc>prevC){needleS+=5;needleR.push({t:'收盘价＞前一日（回升确认，次日进可稳一手）',v:+5});}
+  // z哥会追的点：第一次观察；第二次回来且当天涨幅未突破当前平台 → 次日追
+  const platformHigh=Math.max(...closes.slice(Math.max(0,n-21),n-1));
+  if(recoveredToday && dipEpisodes.length===2 && chgPct>=0 && chgPct<5 && lc<=platformHigh*1.01){
+    needleS+=8;needleR.push({t:'z哥二回踩追点（二次回升、涨幅'+chgPct.toFixed(1)+'%未突破平台，次日可追）',v:+8});
+  }
+  // Vol shrink (10pt)
+  if(volRatio<0.5){needleS+=10;needleR.push({t:'明显缩量下跌',v:+10});}
+  else if(volRatio<0.8){needleS+=6;needleR.push({t:'温和缩量',v:+6});}
   else if(volRatio>1.5&&chgPct<0){needleS-=15;needleR.push({t:'放量下跌',v:-15});}
-  // 深V
+  // 深V下影线
   const lowerShadow=lows[n-1]-Math.min(lc,dk[n-1].open);
-  if(lowerShadow>Math.abs(lc-dk[n-1].open)){needleS+=10;needleR.push({t:'深V下影线',v:+10});}
-  if(weekPos==='白线之上'){needleS+=10;needleR.push({t:'周线白线之上',v:+10});}
+  if(lowerShadow>Math.abs(lc-dk[n-1].open)){needleS+=6;needleR.push({t:'深V下影线',v:+6});}
+  if(weekPos==='白线之上'){needleS+=5;needleR.push({t:'周线白线之上',v:+5});}
   let needleFinal=needleVetoed?0:Math.max(0,Math.min(100,needleS));
 
   // --- 主线突破（高盈亏比）：纯量价评分，不叠加 MACD / 资金筹码 / AMV 加减分；AMV5日门控由 amv.mjs 执行 ---
