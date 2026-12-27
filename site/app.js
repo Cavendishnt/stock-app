@@ -1925,20 +1925,19 @@ function renderTemplate() {
   const bi = window.BUILTIN_TEMPLATES || [];
   const nt = window.NEEDLE_TEMPLATES || [];
   const bneg = window.BUILTIN_NEG_MEMORY || [];
-  const counts = { all: bi.length + nt.length + posTemplates.length + bneg.length + negMemory.length, builtin: bi.length, needle: nt.length, pos: posTemplates.length, neg: bneg.length + negMemory.length };
-  if (seg) seg.innerHTML = [['all', '全部'], ['builtin', '内置经典'], ['needle', '单针完美'], ['pos', '我的经典'], ['neg', '踩坑/走坏']].map(([k, t]) =>
+  const counts = { all: bi.length + nt.length + posTemplates.length + bneg.length + negMemory.length, builtin: bi.length + nt.length, pos: posTemplates.length, neg: bneg.length + negMemory.length };
+  if (seg) seg.innerHTML = [['all', '全部'], ['builtin', '内置经典'], ['pos', '我的经典'], ['neg', '踩坑/走坏']].map(([k, t]) =>
     `<button class="btn btn-sm ${tplTab === k ? 'btn-primary' : 'btn-ghost'}" onclick="setTplTab('${k}')">${t} ${counts[k]}</button>`).join('');
   const badge = $('tpl-badge'); if (badge) { badge.style.display = ''; badge.textContent = `共 ${counts.all} 个`; }
-  const rowBuiltin = bi.map(t => tplRowHtml({ kind: 'builtin', id: t.id, type: t.type, name: t.name, code: t.code, sname: t.sname, date: t.date, meta: t.meta }));
   const rowNeedle = nt.map(needleRowHtml);
+  const rowBuiltin = rowNeedle.concat(bi.map(t => tplRowHtml({ kind: 'builtin', id: t.id, type: t.type, name: t.name, code: t.code, sname: t.sname, date: t.date, meta: t.meta })));
   const rowPos = posTemplates.map(t => tplRowHtml({ kind: 'pos', id: t.id, type: t.type || '经典', name: t.name, code: t.code, sname: t.sname, date: t.date, meta: '我的经典/走好图形', del: true }));
   const rowNeg = bneg.map(m => tplRowHtml({ kind: 'bneg', id: m.id, type: '踩坑', name: m.name, code: m.code, sname: m.sname, date: m.date, meta: m.meta || '内置踩坑图形 · 相似形态打分打低' }))
     .concat(negMemory.map(m => tplRowHtml({ kind: 'neg', id: m.id, type: '踩坑', name: m.sname, code: m.code, sname: m.sname, date: m.date, meta: '走坏图形 · 相似形态打分打低', del: true })));
   const sec = (icon, title, arr, empty, sub) => `<div class="tpl-head">${icon} ${title} <span>${arr.length} 个 · ${sub || '点击查看当时K线与量价'}</span></div>` +
     (arr.length ? arr.join('') : `<div class="tpl-empty">${empty}</div>`);
   let html = '';
-  if (tplTab === 'all' || tplTab === 'builtin') html += sec('📌', '内置经典模板', rowBuiltin, '暂无内置模板');
-  if (tplTab === 'all' || tplTab === 'needle') html += sec('📐', '单针完美图', rowNeedle, '暂无单针模板', '点击查看原图与要点');
+  if (tplTab === 'all' || tplTab === 'builtin') html += sec('📌', '内置经典模板', rowBuiltin, '暂无内置模板', (nt.length ? `单针下20完美图 ${nt.length} + 经典形态 ${bi.length} · 点击查看` : '点击查看当时K线与量价'));
   if (tplTab === 'all' || tplTab === 'pos') html += sec('⭐', '我的经典 / 走好图形', rowPos, '在个股详情页 K 线处点「⭐ 存为经典模板」保存，会出现在这里。');
   if (tplTab === 'all' || tplTab === 'neg') html += sec('📉', '踩坑 / 走坏图形', rowNeg, '在个股详情页 K 线处点「📉 记为踩坑」保存，会出现在这里。');
   box.innerHTML = html || `<div class="tpl-empty">暂无模板</div>`;
