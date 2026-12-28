@@ -383,7 +383,7 @@ tr:last-child td{border:none}
     <label><input type="checkbox" id="f-st" checked onchange="renderPick()"> 排除ST</label>
   </div>
   <div class="row2">
-    <label>成交额 <select id="f-amt" onchange="renderPick()"><option value="0">不限</option><option value="0.5">≥0.5亿</option><option value="1" selected>≥1亿</option><option value="3">≥3亿</option></select></label>
+    <label>成交额 <select id="f-amt" onchange="renderPick()"><option value="0" selected>不限</option><option value="0.5">≥0.5亿</option><option value="1">≥1亿</option><option value="3">≥3亿</option></select></label>
     <label><input type="checkbox" id="f-new" checked onchange="renderPick()"> 排除次新(上市&lt;1年)</label>
     <label><input type="checkbox" id="f-zt" checked onchange="renderPick()"> 排除涨停封板</label>
     <label><input type="checkbox" id="f-low" onchange="renderPick()"> 排除&lt;2元</label>
@@ -1073,7 +1073,7 @@ renderStrat('b1');
 </div>
 <script>
 (function () {
-  var V = '67';
+  var V = '68';
   var errBox = document.getElementById('boot-err'), errMsg = document.getElementById('boot-err-msg');
   function bootFail(msg) { errMsg.textContent = msg; errBox.style.display = 'block'; }
   // 静态脚本加载器：网络抖动/缓存坏响应时自动换 URL 重试，全部失败才显示错误页
