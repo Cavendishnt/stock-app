@@ -48,7 +48,7 @@ async function loadUniverse() {
     for (const m of text.matchAll(/v_(s[hz]\d{6})="([^"]*)"/g)) {
       const p = m[2].split('~');
       if (!p[1] || !(+p[3] > 0)) continue;           // 无效 / 无报价
-      out.set(m[1], { sym: m[1], code: p[2], name: p[1].replace(/\s/g, ''), turn: parseFloat(p[38]), fmv: parseFloat(p[44]) });
+      out.set(m[1], { sym: m[1], code: p[2], name: p[1].replace(/\s/g, ''), turn: parseFloat(p[38]), fmv: parseFloat(p[44]), tmv: parseFloat(p[45]) });
     }
   }
   return out;
@@ -141,7 +141,7 @@ async function worker() {
     if (!dk || dk.length < 60) { failed++; continue; }
     const last = dk[dk.length - 1].date;
     dateCount[last] = (dateCount[last] || 0) + 1;
-    const s = scoreStock(dk, toWeekly(dk), { fv: info.fmv, code: info.code, st: /ST/i.test(info.name || '') });
+    const s = scoreStock(dk, toWeekly(dk), { fv: info.fmv, tmv: info.tmv, code: info.code, st: /ST/i.test(info.name || '') });
     if (s) { const totalBars = dk.length; const recent = dk.slice(-KEEP_BARS); for (const d of recent) allDates.add(d.date); results.push({ ...info, last, dk: recent, totalBars, s }); }
     if (Date.now() - lastLog > 3000) { lastLog = Date.now(); console.log(`  ${done}/${universe.length}  ${((Date.now() - t0) / 1000).toFixed(0)}s  host=${hostIdx % HOSTS.length} blocked=${blockedUntil > Date.now()}`); }
     await sleep(SLEEP_MS);
@@ -188,6 +188,7 @@ for (const r of results) {
     const turns = r.dk.slice(-TURN.RECENT).map(d => r.turn * d.vol / kb.vol);
     row.t = r1(r.turn); row.tx = r1(Math.max(...turns)); row.tn = turns.filter(x => x >= TURN.WARN).length; row.fv = Math.round(r.fmv);
   }
+  if (isFinite(r.tmv) && r.tmv > 0) row.tm = Math.round(r.tmv);
   const turnPen = turnoverRisk(row).pen;   // ≤0
   if (turnPen) row.s = row.s.map(v => Math.max(0, Math.min(100, v + turnPen)));
   // 近20根K线的形态签名（经典模板匹配 / 踩坑记忆用）

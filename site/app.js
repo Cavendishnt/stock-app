@@ -448,7 +448,7 @@ function filtered() {
     (noZt && r.zt) ||
     (r.a != null && r.a < minAmt) ||
     (noLow && r.p < 2) ||
-    (noFv60 && r.fv != null && r.fv < 60) ||
+    (noFv60 && (r.tm != null ? r.tm : r.fv) != null && (r.tm != null ? r.tm : r.fv) < 60) ||
     (noTurn && turnoverRisk(r).block) ||
     (noDist && (r.dh || r.dm)) ||
     (noEvent && hasEventRisk(r)) ||
@@ -467,7 +467,7 @@ function filtered() {
     if (noZt && r.zt) drop.zt++;
     if (r.a != null && r.a < minAmt) drop.amt++;
     if (noLow && r.p < 2) drop.low++;
-    if (noFv60 && r.fv != null && r.fv < 60) drop.fv++;
+    if (noFv60 && (r.tm != null ? r.tm : r.fv) != null && (r.tm != null ? r.tm : r.fv) < 60) drop.fv++;
     if (noTurn && turnoverRisk(r).block) drop.turn++;
     if (noDist && (r.dh || r.dm)) drop.dist++;
     if (noEvent && hasEventRisk(r)) drop.event++;
@@ -1872,7 +1872,7 @@ function openDetail(code, opts) {
       <div class="detail-row"><span class="detail-key">上市交易日</span><span class="detail-val">${r.l ? (r.l >= 400 ? '400 日以上' : r.l + ' 日') + (r.l < 240 ? ' <span class="tag y" style="font-size:10px">次新</span>' : '') : '-'}</span></div>
       ${r.t != null ? `<div class="detail-row"><span class="detail-key">今日换手率</span><span class="detail-val" style="color:${trisk.pen < 0 ? 'var(--red)' : ''}">${r.t.toFixed(2)}%</span></div>
       <div class="detail-row"><span class="detail-key">近${TURN.RECENT}日最高换手</span><span class="detail-val">${r.tx.toFixed(2)}%${r.tn ? `　<span class="tag r" style="font-size:10px">≥20% ${r.tn} 天</span>` : ''}</span></div>
-      <div class="detail-row"><span class="detail-key">流通市值</span><span class="detail-val">${r.fv} 亿${r.fv >= TURN.BIGCAP ? ' <span class="tag y" style="font-size:10px">千亿盘子</span>' : ''}</span></div>` : ''}
+      <div class="detail-row"><span class="detail-key">流通市值</span><span class="detail-val">${r.fv} 亿${r.tm != null ? `　<span style="color:var(--muted)">总市值 ${r.tm} 亿</span>` : ''}${r.fv >= TURN.BIGCAP ? ' <span class="tag y" style="font-size:10px">千亿盘子</span>' : ''}</span></div>` : ''}
       ${trisk.pen < 0 ? `<div class="plan-warn" style="margin-top:6px">⚠ 换手率风险：${trisk.notes.map(esc).join('；')}。换手率风险扣分（${trisk.pen} 分）已计入各策略分数</div>` : ''}
     </div>
     <div class="card" style="margin:0 0 12px">

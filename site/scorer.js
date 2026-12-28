@@ -509,6 +509,8 @@ function scoreStock(dk, wk, meta){
   const avg20Vol=vols.slice(n-21,n-1).reduce((a,b)=>a+b,0)/20;
   const volRatio=avg20Vol>0?lv/avg20Vol:1;
   const fvCapVal=meta&&meta.fv!=null&&isFinite(meta.fv)?+meta.fv:null;
+  const tmvCapVal=meta&&meta.tmv!=null&&isFinite(meta.tmv)&&+meta.tmv>0?+meta.tmv:null;
+  const mvCapVal=tmvCapVal!=null?tmvCapVal:fvCapVal;
   const codeStr=(meta&&meta.code)||'';
   const isST=!!(meta&&meta.st);
   // 原公式「连续2天跌破大哥线不要了」：最近两日收盘都在黄线（知行多空线）下方
@@ -574,6 +576,10 @@ function scoreStock(dk, wk, meta){
     const uvB1=upDownVolStats(dk,idx);
     if(uvB1 && uvB1.age>=3 && uvB1.age<=20 && uvB1.upYangVol>=uvB1.downVol*1.5){
       s+=5;reasons.push({t:'前阳量≥1.5×后跌量（顶前'+Math.round(uvB1.upYangVol/10000)+'万手 vs 顶后跌量'+Math.round(uvB1.downVol/10000)+'万手，主力建仓后缩量洗盘）',v:+5});
+      // v72：顶部回调（3~20日）缩量下跌，今日进一步极致缩量且企稳 → 统一 +10
+      if(sr<0.33 && cp>=-1.2 && cp<=1.8 && amp<=7){
+        s+=10;reasons.push({t:'顶部缩量企稳（回调'+uvB1.age+'日，今日量仅近20日最大量'+Math.round(sr*100)+'%，缩量洗盘后企稳）',v:+10});
+      }
     }
     if(wp==='白线之上'){s+=15;reasons.push({t:'周线白线之上',v:+15});}
     else if(wp==='黄线之上'){s+=8;reasons.push({t:'周线黄线之上',v:+8});}
@@ -677,7 +683,7 @@ function scoreStock(dk, wk, meta){
     if(yMs) yB2Score=Math.max(0,Math.min(100,yB2Score+yMs.adj));
     const yAux=detectAuxPatterns(ySlice);
     if(yAux.yz34) yB2Score=Math.max(0,yB2Score-5);
-    if(fvCapVal!=null && fvCapVal<50 && yB2Score>75) yB2Score=75;
+    if(mvCapVal!=null && mvCapVal<50 && yB2Score>75) yB2Score=75;
     const yDist=detectDistribution(ySlice);
     if(yDist.high.length) yB2Score=0;
     else if(yDist.medium.length) yB2Score=Math.max(0,yB2Score-yDist.medium.length*DIST.MEDIUM_PEN);
@@ -743,7 +749,7 @@ function scoreStock(dk, wk, meta){
   let brickFinal=Math.max(0,Math.min(100,brickS));
   if(!brickXG && brickFinal>70){brickR.push({t:'未出现绿转强红XG（原公式要求）封顶70分',v:70-brickFinal});brickFinal=70;}
   if(latestJ>=55 && brickFinal>60){brickR.push({t:'J值≥55（原公式要求J<55，J='+latestJ.toFixed(1)+'）封顶60分',v:60-brickFinal});brickFinal=60;}
-  if(fvCapVal!=null && fvCapVal<80 && brickFinal>75){brickR.push({t:'流通市值<80亿（原公式总市值≥80亿，按流通市值近似）封顶75分',v:75-brickFinal});brickFinal=75;}
+  if(mvCapVal!=null && mvCapVal<80 && brickFinal>75){brickR.push({t:(tmvCapVal!=null?'总市值':'流通市值')+'<80亿（原公式总市值≥80亿）封顶75分',v:75-brickFinal});brickFinal=75;}
 
   // --- Single Needle (单针下20/30) v67：买点必须是洗盘当天，且理论上为阴线下跌 ---
   const wash=calcWashout(closes,lows);
@@ -865,8 +871,8 @@ function scoreStock(dk, wk, meta){
   if(!b3Vetoed && aux.b3Half) b3Final=addAux(b3reasons,b3Final,5,'B3小阳缩半量（今日量≤昨日50%·两段回测偏强）');
 
   // --- 原公式市值门槛（FINANCE(41) 总市值；本应用仅有流通市值 fv，按不足阈值封顶 75 分近似） ---
-  if(!b1Vetoed && fvCapVal!=null && fvCapVal<50 && b1Final>75){ b1reasons.push({t:'流通市值<50亿（原公式总市值≥50亿，按流通市值近似）封顶75分',v:75-b1Final}); b1Final=75; }
-  if(fvCapVal!=null && fvCapVal<50 && b2Final>75){ b2reasons.push({t:'流通市值<50亿（原公式总市值≥50亿，按流通市值近似）封顶75分',v:75-b2Final}); b2Final=75; }
+  if(!b1Vetoed && mvCapVal!=null && mvCapVal<50 && b1Final>75){ b1reasons.push({t:(tmvCapVal!=null?'总市值':'流通市值')+'<50亿（原公式总市值≥50亿）封顶75分',v:75-b1Final}); b1Final=75; }
+  if(mvCapVal!=null && mvCapVal<50 && b2Final>75){ b2reasons.push({t:(tmvCapVal!=null?'总市值':'流通市值')+'<50亿（原公式总市值≥50亿）封顶75分',v:75-b2Final}); b2Final=75; }
 
   // --- 经验门槛：高分 B1 必须 J<10；J 10~20 观察区封顶 75；J≥20 封顶 35；非 B1 次日+≥3.8% 的 B2 封顶 35 ---
   // CAP=35 低于默认筛选线 60（后续资金筹码最多 +23 也到不了 60）；J_CAP=75 低于高分线 80

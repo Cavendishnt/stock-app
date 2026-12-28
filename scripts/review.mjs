@@ -2,7 +2,7 @@
 //   pct > 0           → 走好（good）
 //   -4% < pct <= 0    → 观察区（watch）
 //   pct <= -4%        → 走坏（bad）
-// 只统计主板（60/00，不含双创）且流通市值 ≥ 60 亿的股票（与选股页默认筛选一致）
+// 只统计主板（60/00，不含双创）且总市值 ≥ 60 亿的股票（与选股页默认筛选一致；缺失时用流通市值近似）
 // 结果写入 site/review.json（按策略分开存放），并把今天评分 > 80 的股票存为待验证快照
 // 用法: node scripts/review.mjs [--force]   （--force 跳过"15:00 后"的时间判断，仅测试用）
 import fs from 'node:fs';
@@ -15,7 +15,7 @@ const REVIEW_FILE = path.join(SITE, 'review.json');
 const KEYS = ['B1', 'B2', 'B3', '砖型图', '单针下20', '主线突破'];
 const MIN_SCORE = 80;       // 评分 > 80 才纳入验证
 const BAD_PCT = -4;         // 收盘跌幅 ≥ 4% → 走坏
-const MIN_FV = 60;          // 只统计流通市值 ≥ 60 亿（亿）
+const MIN_FV = 60;          // 只统计总市值 ≥ 60 亿（亿；数据缺失时回退流通市值）
 const isMainBoard = c => /^(60|00)/.test(c);   // 只统计主板（排除创业板 300/301、科创板 688/689）
 const FORCE = process.argv.includes('--force');
 
@@ -41,6 +41,7 @@ function featOf(r) {
   const o = { j: r2(r.j), g: r2(r.g), w: r.w, y: r.y, v: r2(r.v), m: r.m, a: r2(r.a) };
   if (r.t != null) { o.t = r2(r.t); o.tx = r2(r.tx); o.tn = r.tn; }
   if (r.fv != null) o.fv = r.fv;
+  if (r.tm != null) o.tm = r.tm;
   if (r.dh) o.dh = 1;
   if (r.dm) o.dm = r.dm;
   if (r.fa) o.fa = r.fa;
@@ -83,7 +84,7 @@ if (afterClose && rev.pending.length) {
         if (seen.has(k + '|' + p.date + '|' + c)) continue;
         if (!isMainBoard(c)) continue;
         const pf = rev.feat && rev.feat[p.date + '|' + c];
-        if (pf && pf.fv != null && pf.fv < MIN_FV) continue;
+        if (pf && (pf.tm != null ? pf.tm : pf.fv) != null && (pf.tm != null ? pf.tm : pf.fv) < MIN_FV) continue;
         const q = closeOn(c);
         if (q == null || !(pickP > 0)) continue;
         const pct = Math.round((q - pickP) / pickP * 10000) / 100;
@@ -102,7 +103,7 @@ const picks = {};
 let snapN = 0;
 for (let i = 0; i < KEYS.length; i++) {
   const arr = [];
-  for (const r of d.stocks) if (r.s[i] > MIN_SCORE && isMainBoard(r.c) && (r.fv == null || r.fv >= MIN_FV)) {
+  for (const r of d.stocks) if (r.s[i] > MIN_SCORE && isMainBoard(r.c) && ((r.tm != null ? r.tm : r.fv) == null || (r.tm != null ? r.tm : r.fv) >= MIN_FV)) {
     arr.push([r.c, r.n, r.p, r.s[i]]);
     rev.feat[today + '|' + r.c] = featOf(r);
   }
