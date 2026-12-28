@@ -435,17 +435,20 @@ function detectDistribution(dk){
     }
   }
 
-  // 方式五：顶部绿长红短 —— 顶部区域（近10日最高≥近30日最高×0.9）+ 近10日阴线数>阳线数 + 阴线总量>阳线总量 + 阴线实体总跌幅>阳线实体总涨幅
+  // 方式五：顶部绿长红短 —— 顶部区域（近20日最高≥近30日最高×0.9）+ 近20日（约1个月，v70 由10日延长）阴线数>阳线数 + 阴线总量>阳线总量 + 阴线实体总跌幅>阳线实体总涨幅
+  // 主力建仓→回调到B1需要时间，10日窗口太短会把上涨后的正常缩量回调误判为“顶部绿长红短”（重庆啤酒 2026-12-28 案例）
   {
-    const recent = dk.slice(-10);
+    const M5_N = 20;
+    const recent = dk.slice(-M5_N);
     let yn=0, qn=0, yv=0, qv=0, yc=0, qc=0;
     for (const d of recent) {
       if (!(d.open > 0)) continue;
       const body = Math.abs(d.close - d.open) / d.open * 100;
       if (isYin(d)) { yn++; yv+=d.vol; yc+=body; } else { qn++; qv+=d.vol; qc+=body; }
     }
-    if (pos30 > 0.6 && hi10 >= hi30*0.9 && yn > qn && yv > qv && yc > qc) {
-      add(5, dk[n-1].date, '近10日阴线' + yn + '天/阳线' + qn + '天，阴线总量放大且跌幅更长');
+    const hi20 = Math.max(...recent.map(d=>d.high));
+    if (pos30 > 0.6 && hi20 >= hi30*0.9 && yn > qn && yv > qv && yc > qc) {
+      add(5, dk[n-1].date, '近' + M5_N + '日（约1个月）阴线' + yn + '天/阳线' + qn + '天，阴线总量放大且跌幅更长');
     }
   }
 
