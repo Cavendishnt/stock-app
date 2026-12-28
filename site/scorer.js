@@ -75,7 +75,7 @@ const B1_VETO_BODY = -3;   // 放量大阴线：阴线实体跌幅 ≥3%（close
 // 按「MACD三种用法.md → 评分应用」表逐项判定，返回 {adj, sig:[{code,label,v}], dif, dea, hist}
 function macdSignals(dk){
   const n=dk.length; if(n<60) return null;
-  const closes=dk.map(d=>d.close), highs=dk.map(d=>d.high), lows=dk.map(d=>d.low);
+  const closes=dk.map(d=>d.close), highs=dk.map(d=>d.high), lows=dk.map(d=>d.low), vols=dk.map(d=>d.vol);
   const {dif,dea,hist}=calcMACD(closes);
   const L=n-1, f3=x=>x.toFixed(3), mm=i=>String(dk[i].date||'').slice(5);
   const sig=[], add=(code,label,v)=>sig.push({code,label,v});
@@ -108,6 +108,21 @@ function macdSignals(dk){
     add('topDiv','MACD·顶背离（'+mm(p1)+' 高'+highs[p1]+' DIF '+f3(dif[p1])+' → '+mm(p2)+' 高'+highs[p2]+' DIF '+f3(dif[p2])+'）',-20);
   if(q1>=0&&lows[q2]<lows[q1]&&dif[q2]>dif[q1])
     add('botDiv','MACD·底背离（'+mm(q1)+' 低'+lows[q1]+' DIF '+f3(dif[q1])+' → '+mm(q2)+' 低'+lows[q2]+' DIF '+f3(dif[q2])+'）',15);
+  // 4b) 量价背离（v69）：价格创新高/新低时对比前高/前低附近的最大成交量（极值点前后1日）
+  //     顶背离（价新高量缩）−15；底背离（价新低量缩，抛压衰竭）+10；放量新低（价跌量增，接飞刀风险）−10
+  const peakVol=i=>Math.max(vols[i-1]||0,vols[i]||0,vols[i+1]||0);
+  if(p1>=0&&highs[p2]>highs[p1]){
+    const v1=peakVol(p1), v2=peakVol(p2);
+    if(v1>0&&v2<v1*0.8)
+      add('volTopDiv','MACD·量价顶背离（'+mm(p2)+' 价'+highs[p2]+'>前高'+mm(p1)+' '+highs[p1]+'，但量缩至前高'+Math.round(v2/v1*100)+'%）',-15);
+  }
+  if(q1>=0&&lows[q2]<lows[q1]){
+    const v1=peakVol(q1), v2=peakVol(q2);
+    if(v1>0&&v2<v1*0.8)
+      add('volBotDiv','MACD·量价底背离（'+mm(q2)+' 价'+lows[q2]+'<前低'+mm(q1)+' '+lows[q1]+'，但量缩至前低'+Math.round(v2/v1*100)+'%，抛压衰竭）',10);
+    else if(v1>0&&v2>v1*1.3)
+      add('volPanic','MACD·放量新低（'+mm(q2)+' 价'+lows[q2]+'<前低'+mm(q1)+' '+lows[q1]+'，量放大至前低'+Math.round(v2/v1*100)+'%，接飞刀风险）',-10);
+  }
   // 5) 顺周期：今日价格与 DIF 同向变动 +5
   const dp=closes[L]-closes[L-1], dd=dif[L]-dif[L-1];
   if(dp*dd>0) add('sync','MACD·顺周期（'+(dp>0?'价涨 DIF 升':'价跌 DIF 降')+'）',5);
