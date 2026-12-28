@@ -2525,8 +2525,14 @@ function amvCardHtml() {
     <div class="plan-note">来源说明：指南针官方未提供数据接口；这里按公开复刻公式（逐股活筹池，13日衰减）用本 app 全市场行情自算，并对照官方 64 日读数校准：日涨跌方向 64/64、+4%/−2.3% 阈值判定 64/64 一致，日涨跌幅平均误差 0.05 个百分点。数值仅作复盘参考。</div>
   </div>`;
 }
-function reviewRowsSorted(arr) {
-  return [...arr].sort((a, b) => (a.v === b.v ? b.pct - a.pct : (a.v < b.v ? 1 : -1)));
+function reviewRowsSorted(arr, sec) {
+  const dir = sec === 'bad' ? 1 : -1;
+  return [...arr].sort((a, b) => {
+    const pa = +a.pct, pb = +b.pct;
+    if (pa !== pb) return (pa - pb) * dir;
+    if (a.v !== b.v) return a.v < b.v ? 1 : -1;
+    return a.c < b.c ? -1 : a.c > b.c ? 1 : 0;
+  });
 }
 function openReviewStock(c, v, sec) {
   if (!(DATA && DATA.stocks.some(r => r.c === c))) { showToast('该股票不在最新扫描结果中（可能停牌/退市）'); return; }
@@ -2536,7 +2542,7 @@ function openReviewStock(c, v, sec) {
     const k = KEYS[reviewStrat];
     const arr = (((REVIEW.lists || {})[k] || {})[sec]) || [];
     const have = new Set(DATA.stocks.map(r => r.c));
-    const rows = reviewRowsSorted(arr).filter(e => have.has(e.c));
+    const rows = reviewRowsSorted(arr, sec).filter(e => have.has(e.c));
     const idx = rows.findIndex(e => e.c === c && String(e.v) === String(v));
     if (idx >= 0 && rows.length > 1) detailNav = { items: rows.map(e => ({ code: e.c, opts: { focusDate: e.v } })), idx };
   }
@@ -2568,16 +2574,16 @@ function renderReview() {
   const statsHtml = `<div class="card" style="margin:12px 12px 8px">
     <h3>${k} 复盘统计 <span style="font-size:11px;font-weight:400;color:var(--muted)">评分 &gt; ${minScore} · 次日收盘验证</span></h3>
     <div class="rv-stat">
+      <span style="color:var(--green);border-color:var(--green)">走坏 ${L.bad.length} · 均 ${fmtAvg(avgOf(L.bad))}</span>
       <span style="color:var(--red);border-color:var(--red)">走好 ${L.good.length} · 均涨 ${fmtAvg(avgOf(L.good))}</span>
       <span>观察 ${L.watch.length} · 均 ${fmtAvg(avgOf(L.watch))}</span>
-      <span style="color:var(--green);border-color:var(--green)">走坏 ${L.bad.length} · 均 ${fmtAvg(avgOf(L.bad))}</span>
     </div>
     <div class="plan-note" style="margin-top:6px">走好 = 次日收盘上涨（&gt;0%）；走坏 = 次日收盘跌幅 ≥ ${Math.abs(thr.bad)}%；亏损 0~${Math.abs(thr.bad)}% 放观察区。每个交易日收盘后自动验证上一交易日选出的股票，点条目看详情与 K 线。</div>
     ${pend && pendN ? `<div class="plan-note">待验证：${pend.date} 收盘选出的 ${pendN} 条记录（各策略评分 &gt; ${minScore}）将在下一交易日收盘后验证</div>` : ''}
     ${REVIEW.updated ? `<div class="plan-note">最近更新：${esc(String(REVIEW.updated).replace('T', ' ').slice(0, 16))} UTC</div>` : ''}
   </div>`;
   const listHtml = (title, color, arr, sec) => {
-    const rows = reviewRowsSorted(arr);
+    const rows = reviewRowsSorted(arr, sec);
     return `<div class="rv-sec"><h3 style="color:${color}">${title} <span style="color:var(--muted);font-weight:400">${rows.length} 只</span></h3>
       ${rows.length ? rows.map(e => {
         const col = e.pct === 0 ? 'var(--muted)' : e.pct > 0 ? 'var(--red)' : 'var(--green)';
@@ -2606,7 +2612,7 @@ function renderReview() {
       <div class="plan-note">统计的是「选出日特征 → 次日收盘涨跌」的关系（走好 = 次日上涨）。这些规律会作为后续调整各策略打分的依据；每天收盘验证后自动更新。</div>`}
   </div>`;
   const badPct = Math.abs(thr.bad);
-  box.innerHTML = amvCardHtml() + statsHtml + insHtml + listHtml('✅ 走好（次日收盘上涨）', 'var(--red)', L.good, 'good') + listHtml(`👀 观察区（跌 0~${badPct}%）`, 'var(--yellow)', L.watch, 'watch') + listHtml(`❌ 走坏（次日收盘跌 ≥ ${badPct}%）`, 'var(--green)', L.bad, 'bad');
+  box.innerHTML = amvCardHtml() + statsHtml + insHtml + listHtml(`❌ 走坏（次日收盘跌 ≥ ${badPct}%）`, 'var(--green)', L.bad, 'bad') + listHtml('✅ 走好（次日收盘上涨）', 'var(--red)', L.good, 'good') + listHtml(`👀 观察区（跌 0~${badPct}%）`, 'var(--yellow)', L.watch, 'watch');
 }
 
 // ===== 活跃市值多头区间资金热点（hotflow.json） =====
