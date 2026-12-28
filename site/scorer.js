@@ -353,6 +353,21 @@ function detectAuxPatterns(dk){
   return out;
 }
 
+// ===== 前期阳量 vs 见顶后下跌量（v71）：主力建仓/拉升放量 > 回调下跌量，回调到B1多为洗盘而非出货 =====
+// 取最近 topLookback 根内最高价日作为阶段顶；顶前 upDays 根（含顶日）的阳线成交量 vs 顶后至 idx 的下跌日成交量
+function upDownVolStats(dk, idx, topLookback = 30, upDays = 10) {
+  if (!dk || idx < 20) return null;
+  const start = Math.max(0, idx - topLookback + 1);
+  let topIdx = start;
+  for (let i = start; i <= idx; i++) if (dk[i].high > dk[topIdx].high) topIdx = i;
+  const age = idx - topIdx;
+  if (age < 1) return null;
+  let upYangVol = 0, downVol = 0;
+  for (let i = Math.max(0, topIdx - upDays + 1); i <= topIdx; i++) if (dk[i].close >= dk[i].open) upYangVol += dk[i].vol || 0;
+  for (let i = topIdx + 1; i <= idx; i++) if (dk[i].close < dk[i].open || dk[i].close < dk[i - 1].close) downVol += dk[i].vol || 0;
+  return { topIdx, age, upYangVol, downVol, ratio: downVol > 0 ? upYangVol / downVol : (upYangVol > 0 ? 99 : 0) };
+}
+
 // ===== 主力出货六种方式（templates/stock-pattern-buy/strategies/auxiliary/主力出货的五种方式.md + SKILL.md 一票否决项）=====
 // 只用量、价、位置三要素；HIGH → 该股所有策略一票否决 0 分，MEDIUM → 每条 −30 分（全部策略）
 // 出货信号解除：之后（不含出货当天）收盘价已站上出货阴线最高点
@@ -420,6 +435,18 @@ function detectDistribution(dk){
     if (!(topIdx < start && topIdx >= n-15)) continue;
     const runHigh = Math.max(...dk.slice(start, e+1).map(d=>d.high));
     if (released(e) || dk[n-1].close > runHigh) continue;
+    // v71 例外：前期上涨阳量 > 顶后下跌量，且今日企稳到 B1（J<20、涨幅-1.2~+1.8%、振幅≤7%、DIF>0）→ 视为建仓后洗盘，不算阶梯放量下跌出货
+    {
+      const uv3 = upDownVolStats(dk, n-1);
+      if (uv3 && uv3.upYangVol > uv3.downVol) {
+        const cc = dk.map(d=>d.close), hh = dk.map(d=>d.high), ll = dk.map(d=>d.low);
+        const J3 = calcKDJ(hh, ll, cc).J[n-1];
+        const cp3 = (cc[n-1] - cc[n-2]) / cc[n-2] * 100;
+        const amp3 = (hh[n-1] - ll[n-1]) / ll[n-1] * 100;
+        const dif3 = calcMACD(cc).dif[n-1];
+        if (J3 < 20 && cp3 >= -1.2 && cp3 <= 1.8 && amp3 <= 7 && dif3 > 0) break;
+      }
+    }
     add(3, dk[e].date, '连续' + run + '天量增价跌（' + dk[start].date + ' ~ ' + dk[e].date + '）');
     break;
   }
@@ -543,6 +570,11 @@ function scoreStock(dk, wk, meta){
     if(way){s+=8;reasons.push({t:'白线>黄线',v:+8});}
     else{s-=10;reasons.push({t:'白线<黄线',v:-10});}
     if(j<-10&&zxbx[idx]!=null&&closes[idx]<zxbx[idx]) reasons.push({t:'J超跌且在日线白线下方（白线不是支撑，忌接飞刀）',v:0});
+    // v71：前阳量≥1.5×后跌量（顶前10日阳线量 vs 顶后下跌日量）→ 主力建仓后缩量洗盘，B1 加分
+    const uvB1=upDownVolStats(dk,idx);
+    if(uvB1 && uvB1.age>=3 && uvB1.age<=20 && uvB1.upYangVol>=uvB1.downVol*1.5){
+      s+=5;reasons.push({t:'前阳量≥1.5×后跌量（顶前'+Math.round(uvB1.upYangVol/10000)+'万手 vs 顶后跌量'+Math.round(uvB1.downVol/10000)+'万手，主力建仓后缩量洗盘）',v:+5});
+    }
     if(wp==='白线之上'){s+=15;reasons.push({t:'周线白线之上',v:+15});}
     else if(wp==='黄线之上'){s+=8;reasons.push({t:'周线黄线之上',v:+8});}
     else if(wp==='黄线之下'){s-=10;reasons.push({t:'周线黄线之下',v:-10});}
